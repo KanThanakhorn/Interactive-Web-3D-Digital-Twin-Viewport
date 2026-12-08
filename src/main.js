@@ -1,9 +1,9 @@
 import './style.css';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
-import { FBXLoader } from 'three/examples/jsm/loaders/FBXLoader.js';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
-import petchFbxUrl from '../petch.fbx?url';
+import petchModelUrl from '../petch.glb?url';
 
 // ============================================================================
 // DOM Elements
@@ -534,40 +534,42 @@ btnResetColors.addEventListener('click', () => {
 renderSelectionUI();
 
 // ============================================================================
-// Load petch.fbx and Box3-Calibrate Alignment & Pipe Connection
+// Load petch.glb and Box3-Calibrate Alignment & Pipe Connection
 // ============================================================================
-const fbxLoader = new FBXLoader();
-fbxLoader.load(
-  petchFbxUrl,
-  (fbxObject) => {
+const gltfLoader = new GLTFLoader();
+gltfLoader.load(
+  petchModelUrl,
+  (gltf) => {
+    const petchModel = gltf.scene;
+
     // Compute raw Box3
-    const rawBox = new THREE.Box3().setFromObject(fbxObject);
+    const rawBox = new THREE.Box3().setFromObject(petchModel);
     const rawSize = new THREE.Vector3();
     rawBox.getSize(rawSize);
 
     // Calibrate scale so Petch height matches Turbine visual presence (~2.45 units)
     const targetHeight = 2.45;
     const scaleFactor = rawSize.y > 0 ? targetHeight / rawSize.y : 1;
-    fbxObject.scale.setScalar(scaleFactor);
-    fbxObject.updateMatrixWorld(true);
+    petchModel.scale.setScalar(scaleFactor);
+    petchModel.updateMatrixWorld(true);
 
     // Recompute Box3 after scaling and center X/Z + rest flush on y = 0 inside petchGroup
-    const scaledBox = new THREE.Box3().setFromObject(fbxObject);
+    const scaledBox = new THREE.Box3().setFromObject(petchModel);
     const scaledCenter = new THREE.Vector3();
     scaledBox.getCenter(scaledCenter);
 
-    fbxObject.position.x -= scaledCenter.x;
-    fbxObject.position.z -= scaledCenter.z;
-    fbxObject.position.y -= scaledBox.min.y;
+    petchModel.position.x -= scaledCenter.x;
+    petchModel.position.z -= scaledCenter.z;
+    petchModel.position.y -= scaledBox.min.y;
 
-    fbxObject.traverse((child) => {
+    petchModel.traverse((child) => {
       if (child.isMesh) {
         child.castShadow = true;
         child.receiveShadow = true;
       }
     });
 
-    petchGroup.add(fbxObject);
+    petchGroup.add(petchModel);
     petchGroup.updateMatrixWorld(true);
 
     // Calibrate Pipe-01 endpoints between Turbine-01 right edge & Petch-01 hand/side
@@ -587,13 +589,16 @@ fbxLoader.load(
   },
   (progress) => {
     if (progress.total > 0) {
-      const pct = Math.round((progress.loaded / progress.total) * 100);
-      loadingBannerEl.textContent = `Loading Petch FBX... ${pct}%`;
+      const pct = Math.min(100, Math.round((progress.loaded / progress.total) * 100));
+      loadingBannerEl.textContent = `Loading Petch 3D Model... ${pct}%`;
+    } else if (progress.loaded > 0) {
+      const mb = (progress.loaded / (1024 * 1024)).toFixed(2);
+      loadingBannerEl.textContent = `Loading Petch 3D Model... ${mb} MB`;
     }
   },
   (err) => {
-    console.error('Failed to load petch.fbx:', err);
-    loadingBannerEl.textContent = 'Error loading petch.fbx';
+    console.error('Failed to load petch.glb:', err);
+    loadingBannerEl.textContent = 'Error loading Petch 3D model';
   }
 );
 
